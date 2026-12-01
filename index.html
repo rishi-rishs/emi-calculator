@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EMI Calc">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Calculator and EMI</title>
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a money tool used daily at a desk and on a phone
+   IDEA the office desk calculator: concrete keys, black display, one yellow = key
+   PICTURE the live display and the EMI figure drawn large; every number is a tappable key
+   COLOUR white / near-black, concrete #d8d8d4 keys, safety yellow #ffe600 only for = and tap highlights
+   TYPE Hanken Grotesk 800 for figures, Hanken Grotesk 400-600 for text
+   LAYOUT laptop: calculator left (sticky), EMI right. phone: Calculator | EMI tabs, mini display bar on EMI */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#f2f2ee);--mute:light-dark(#5b5b57,#a8a8a2);--key:light-dark(#e2e2de,#2d2d2b);--key2:light-dark(#d0d0cb,#3a3a37);--op:light-dark(#111111,#f2f2ee);--opink:light-dark(#ffffff,#111111);--line:light-dark(#e3e3df,#34342f);--panel:light-dark(#f4f4f2,#222220);--yel:#ffe600;--lcd:#0f0f0e;--lcdink:#fafaf7;--red:light-dark(#c0261b,#ff7a6e)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.top{position:sticky;top:0;z-index:5;background:var(--bg);padding:max(10px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+.top h1{font-size:20px;font-weight:800;letter-spacing:-.02em;margin:0;flex:1}
+.tabs{display:flex;background:var(--panel);border-radius:12px;padding:3px}
+.tabs button{border:0;background:none;min-height:40px;padding:0 16px;border-radius:9px;font-weight:600;color:var(--mute)}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+main{display:grid;gap:28px;padding:16px max(16px,env(safe-area-inset-right)) 96px max(16px,env(safe-area-inset-left));max-width:1240px;margin:0 auto}
+@media(min-width:900px){.tabs{display:none}main{grid-template-columns:minmax(0,400px) minmax(0,1fr);align-items:start;padding-bottom:40px}#calc{position:sticky;top:76px}.mini{display:none!important}}
+@media(max-width:899px){body[data-view=calc] #emi,body[data-view=emi] #calc{display:none}}
+h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 8px}
+/* calculator */
+.lcd{background:var(--lcd);color:var(--lcdink);border-radius:20px;padding:16px 18px 14px;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;transition:box-shadow .25s}
+.lcd.flash{box-shadow:0 0 0 4px var(--yel)}
+.lcd .ex{font-size:18px;color:#b9b9b3;text-align:right;overflow-x:auto;white-space:nowrap;scrollbar-width:none;min-height:27px}
+.lcd .ex::-webkit-scrollbar{display:none}
+.lcd .big{font-weight:800;letter-spacing:-.03em;text-align:right;line-height:1.08;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-x:auto;scrollbar-width:none}
+.lcd .big::-webkit-scrollbar{display:none}
+.lcd .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:#b9b9b3;min-height:32px}
+.lcd .meta button{border:1px solid #3d3d3a;background:none;color:#e9e9e4;border-radius:8px;min-height:32px;padding:0 12px;font-size:14px}
+.keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:12px}
+.keys button{border:0;border-radius:16px;background:var(--key);min-height:clamp(56px,8.6svh,70px);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;transition:transform .06s,filter .1s;touch-action:manipulation}
+.keys button:active{transform:scale(.96);filter:brightness(.9)}
+.keys .fn{background:var(--key2);font-size:20px}
+.keys .op{background:var(--op);color:var(--opink);font-size:30px}
+.keys .eq{background:var(--yel);color:#111;font-size:32px}
+.keys .unit{background:var(--key2);font-size:18px;min-height:52px;font-weight:700}
+.keys .go{grid-column:span 2;background:var(--bg);border:1.5px solid var(--ink)}
+.qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.seg.sm{min-height:44px}
+.seg.sm button{padding:0 14px;flex:none}
+.chip{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:44px;padding:0 12px;font-weight:600;font-size:15px;white-space:nowrap}
+.chip:active{background:var(--yel);color:#111}
+.ut{border:0;background:var(--key2);border-radius:9px;min-height:38px;padding:0 10px;margin:0 6px;font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}
+.ut:active{background:var(--yel);color:#111}
+.ut svg{width:14px;height:14px}
+.chip.mul{background:var(--key2);border-color:transparent;font-weight:700;font-size:17px;min-width:96px}
+.box.flash{border-color:var(--yel);box-shadow:0 0 0 3px var(--yel)}
+.hist{margin-top:18px}
+.hist ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.hist li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--line);padding:6px 0}
+.hist .q{color:var(--mute);font-size:14px;overflow-wrap:anywhere}
+.hist .head{display:flex;justify-content:space-between;align-items:center}
+.link{border:0;background:none;color:var(--mute);font-size:14px;min-height:36px;padding:0 4px;text-decoration:underline}
+.empty{color:var(--mute);font-size:14px;padding:8px 0}
+/* tappable numbers */
+.n{border:0;background:none;padding:2px 4px;margin:-2px -4px;border-radius:6px;font-variant-numeric:tabular-nums;white-space:nowrap;text-decoration:underline dotted color-mix(in srgb,var(--ink) 35%,transparent);text-underline-offset:4px;text-align:right}
+.n:hover{background:color-mix(in srgb,var(--yel) 45%,transparent)}
+.n.hit{background:var(--yel);color:#111}
+/* emi */
+.res{background:var(--panel);border-radius:20px;padding:18px}
+.res .lab{font-size:15px;color:var(--mute);font-weight:500}
+.res .emi{font-size:clamp(40px,9vw,60px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:2px 0 4px}
+.res .emi .n{text-align:left}
+.res .sub{color:var(--mute);font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 0 4px;font-size:14px;color:var(--mute)}
+.chips span{white-space:nowrap}
+.chips .n{color:var(--ink);font-weight:600}
+.split{display:flex;height:14px;border-radius:7px;overflow:hidden;margin:16px 0 6px;background:var(--line)}
+.split i{display:block;background:var(--ink)}
+.split b{display:block;background:var(--yel)}
+.legend{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);gap:8px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--ink);vertical-align:-1px}
+.legend span+span::before{background:var(--yel)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19em),1fr));gap:0 24px;margin-top:12px}
+.stat{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.stat dt{color:var(--mute);font-size:15px}
+.stat dd{margin:0;font-weight:700;white-space:nowrap}
+#stats{margin-top:22px}
+.note{font-size:14px;color:var(--mute);margin:10px 0 0}
+.err{color:var(--red);font-weight:600}
+form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;margin-top:22px}
+@media(max-width:520px){form{grid-template-columns:minmax(0,1fr)}}
+.f{display:flex;flex-direction:column;gap:5px}
+.f.wide{grid-column:1/-1}
+.f label,.f .lbl{font-size:15px;font-weight:600}
+.box{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);min-height:50px;padding-left:12px}
+.box:focus-within{border-color:var(--ink)}
+.box input,.box select{border:0;background:none;font-size:18px;font-weight:600;min-height:46px;flex:1;width:100%;outline:none;font-variant-numeric:tabular-nums}
+.box select{font-size:16px;font-weight:500;padding-right:8px}
+.box .u{color:var(--mute);font-size:15px;padding:0 6px;white-space:nowrap}
+.pull{border:0;border-left:1.5px solid var(--line);background:none;min-height:48px;min-width:48px;display:grid;place-items:center;color:var(--mute);border-radius:0 11px 11px 0}
+.pull:hover{color:var(--ink);background:var(--panel)}
+.pull svg{width:20px;height:20px}
+.help{font-size:13px;color:var(--mute);min-height:18px}
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;min-height:50px}
+.seg button{flex:1;border:0;background:none;border-radius:9px;font-weight:600;color:var(--mute);font-size:15px}
+.seg button[aria-pressed=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px #0002}
+.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:500}
+.chk input{width:22px;height:22px;accent-color:#111;margin:0}
+.thumb{display:flex;align-items:center;gap:16px;width:100%;margin-top:28px;border:1.5px solid var(--line);background:var(--panel);border-radius:18px;padding:14px 16px;text-align:left;min-height:92px}
+.thumb:hover{border-color:var(--ink)}
+.thumb svg.tb{width:clamp(120px,38%,260px);height:64px;flex:none}
+.thumb .tt{flex:1;display:flex;flex-direction:column;gap:2px}
+.thumb strong{font-size:17px}
+.thumb small{color:var(--mute);font-size:14px}
+.thumb .ex{width:22px;height:22px;flex:none;color:var(--mute)}
+.ov{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:hidden}
+.ov[hidden]{display:none}
+.stage{position:absolute;left:0;top:0;display:flex;flex-direction:column;gap:12px;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.stage.rot{padding:20px max(24px,env(safe-area-inset-bottom)) 20px max(24px,env(safe-area-inset-top))}
+.ovh{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.ovh h2{font-size:20px;font-weight:800;color:var(--ink);margin:0;flex:1;letter-spacing:-.01em;white-space:nowrap}
+.lg{display:flex;gap:14px;font-size:14px;color:var(--mute);align-items:center}
+.lg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--ink)}
+.lg i.y{background:var(--yel)}
+.ob{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;min-height:40px;min-width:44px;padding:0 12px;font-weight:600;font-size:15px}
+.ovb{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:22px;min-height:0}
+.stage.narrow .ovh h2{flex-basis:100%}
+.stage.narrow .ovb{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+.cf{position:relative;min-height:0}
+.cf>svg{position:absolute;inset:0;width:100%;height:100%;touch-action:manipulation}
+.cf text{font:13px "Hanken Grotesk",system-ui,sans-serif;fill:var(--mute)}
+.cf .bar{cursor:pointer}
+.cf .sel text{fill:var(--ink);font-weight:700}
+#dt{border-left:1px solid var(--line);padding-left:20px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.stage.narrow #dt{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:10px}
+#dt .h{display:flex;align-items:center;gap:8px}
+#dt .h strong{font-size:22px;font-weight:800;flex:1}
+#dt .h button{border:1.5px solid var(--line);background:none;border-radius:9px;width:40px;height:40px;font-size:20px;line-height:1}
+#dt .s{color:var(--mute);font-size:14px}
+#dt .pd{font-size:28px;font-weight:800;letter-spacing:-.02em;margin-top:4px}
+#dt .pd small{font-size:14px;color:var(--mute);font-weight:500;margin-left:6px}
+#dt .split{margin:6px 0 2px}
+#dt .stat{padding:7px 0}
+#dt .stat i{font-style:normal;color:var(--mute);font-weight:500;font-size:14px;margin-left:6px}
+.stage.narrow #dt .stats2{display:grid;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));gap:0 18px}
+.scroll{overflow-x:auto}
+.mini{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;align-items:center;gap:12px;background:var(--lcd);color:var(--lcdink);border:0;width:100%;padding:12px max(18px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));text-align:left}
+body[data-view=calc] .mini{display:none}
+.mini small{color:#b9b9b3;font-size:14px;flex:none}
+.mini strong{flex:1;text-align:right;font-size:22px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.toast{position:fixed;left:50%;top:max(70px,calc(env(safe-area-inset-top) + 60px));transform:translate(-50%,-10px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;z-index:9;white-space:nowrap}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body data-view="calc">
+<header class="top">
+  <h1>Calculator</h1>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="t-calc" aria-selected="true" data-go="calc">Calculator</button>
+    <button role="tab" id="t-emi" aria-selected="false" data-go="emi">EMI</button>
+  </div>
+</header>
+
+<main>
+  <section id="calc" aria-label="Calculator">
+    <div class="lcd" id="lcd">
+      <div class="ex" id="ex"></div>
+      <div class="big" id="big">0</div>
+      <div class="meta"><span id="words"></span><button id="copy" type="button">Copy</button></div>
+    </div>
+    <div class="keys" id="keys">
+      <button class="unit" data-k="L" aria-label="Times one lakh">Lakh</button>
+      <button class="unit" data-k="Cr" aria-label="Times one crore">Crore</button>
+      <button class="unit go" data-k="E">Use as loan →</button>
+      <button class="fn" data-k="C" aria-label="All clear">AC</button>
+      <button class="fn" data-k="B" aria-label="Backspace">⌫</button>
+      <button class="fn" data-k="%">%</button>
+      <button class="op" data-k="/" aria-label="Divide">÷</button>
+      <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+      <button class="op" data-k="*" aria-label="Multiply">×</button>
+      <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+      <button class="op" data-k="-" aria-label="Minus">−</button>
+      <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+      <button class="op" data-k="+" aria-label="Plus">+</button>
+      <button data-k="00">00</button><button data-k="0">0</button><button data-k=".">.</button>
+      <button class="eq" data-k="=" aria-label="Equals">=</button>
+    </div>
+    <div class="hist">
+      <div class="head"><h2>History</h2><button class="link" id="clearh" type="button">Clear</button></div>
+      <ol id="hist"></ol>
+    </div>
+  </section>
+
+  <section id="emi" aria-label="EMI calculator">
+    <div class="res" id="res"></div>
+
+    <form id="f" autocomplete="off" onsubmit="return false">
+      <div class="f wide">
+        <label for="amt">Loan amount</label>
+        <div class="box" id="amtbox"><span class="u">₹</span><input id="amt" inputmode="decimal" value="50,00,000"><button class="pull" type="button" data-pull="amt" aria-label="Use calculator value for loan amount"></button></div>
+        <div class="qa">
+          <button type="button" class="chip mul" data-mul="100000">Lakh</button><button type="button" class="chip mul" data-mul="10000000">Crore</button><button type="button" class="chip" id="amtclr">Clear</button>
+          <span class="help">Type 50, tap Lakh → 50,00,000</span>
+        </div>
+        <div class="help" id="amtw"></div>
+      </div>
+      <div class="f">
+        <label for="rate">Interest rate (ROI)</label>
+        <div class="box"><input id="rate" inputmode="decimal" value="9.5"><span class="u">% p.a.</span><button class="pull" type="button" data-pull="rate" aria-label="Use calculator value for interest rate"></button></div>
+      </div>
+      <div class="f">
+        <label for="ten">Tenure</label>
+        <div class="box"><input id="ten" inputmode="decimal" value="10"><button type="button" class="ut" id="tenu" aria-label="Tenure unit, tap to switch">years</button><button class="pull" type="button" data-pull="ten" aria-label="Use calculator value for tenure"></button></div>
+      </div>
+      <div class="f">
+        <label for="mor">Moratorium</label>
+        <div class="box"><input id="mor" inputmode="decimal" value="12"><button type="button" class="ut" id="moru" aria-label="Moratorium unit, tap to switch">months</button><button class="pull" type="button" data-pull="mor" aria-label="Use calculator value for moratorium"></button></div>
+      </div>
+      <div class="f">
+        <label for="mode">Interest during moratorium</label>
+        <div class="box"><select id="mode">
+          <option value="pay">Paid monthly (interest-only)</option>
+          <option value="cap">Added to loan, compounded monthly</option>
+          <option value="simple">Added to loan, simple interest</option>
+          <option value="free">Not charged (interest-free)</option>
+        </select></div>
+        <label class="chk"><input type="checkbox" id="incl" checked> Tenure includes the moratorium</label>
+      </div>
+      <div class="f">
+        <label for="fee">Processing fee</label>
+        <div class="box"><input id="fee" inputmode="decimal" value="0.5"><span class="u">% + GST</span><button class="pull" type="button" data-pull="fee" aria-label="Use calculator value for processing fee"></button></div>
+      </div>
+      <div class="f">
+        <label for="start">First month of loan</label>
+        <div class="box"><input id="start" type="month"></div>
+      </div>
+    </form>
+    <dl class="stats" id="stats"></dl>
+    <p class="note" id="mnote"></p>
+    <p class="note">Sample loan shown. Tap any underlined number to send it to the calculator. In the calculator, type 50 then Lakh for ₹50,00,000, and "Use as loan" fills the loan amount; the <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" style="vertical-align:-2px"><rect x="4" y="2" width="12" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="6.5" y="4.5" width="7" height="3" fill="currentColor"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="12.5" cy="11" r="1" fill="currentColor"/><circle cx="7.5" cy="14.5" r="1" fill="currentColor"/><circle cx="12.5" cy="14.5" r="1" fill="currentColor"/></svg> button in a field pulls the calculator's value in.</p>
+
+    <button class="thumb" id="thumb" type="button" aria-label="Open repayment chart">
+      <svg class="tb" id="tsvg" viewBox="0 0 200 64" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <span class="tt"><strong>Repayment chart</strong><small id="tsub">Principal and interest by year</small></span>
+      <svg class="ex" viewBox="0 0 20 20" aria-hidden="true"><path d="M12 3h5v5M17 3l-6 6M8 17H3v-5M3 17l6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </section>
+</main>
+
+<button class="mini" id="mini" type="button"><small>Calculator</small><strong id="minival">0</strong></button>
+<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-label="Repayment chart">
+  <div class="stage" id="stage">
+    <div class="ovh">
+      <h2>Repayment by loan year</h2>
+      <span class="lg"><span><i></i>Principal</span><span><i class="y"></i>Interest</span></span>
+      <button class="ob" id="rot" type="button">Rotate</button>
+      <button class="ob" id="ovx" type="button" aria-label="Close chart">Close</button>
+    </div>
+    <div class="ovb">
+      <div class="cf"><svg id="chart" role="img" aria-label="Stacked bars of principal and interest paid in each loan year"></svg></div>
+      <aside id="dt" aria-live="polite"></aside>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/*CORE*/
+const INR0 = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 0});
+const INR2 = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2});
+const INR8 = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 8});
+const clean8 = v => parseFloat(v.toFixed(8));
+
+function evaluate(expr) {
+  const s = expr.replace(/[+\-*/]+$/, '');
+  if (!s) return null;
+  const toks = s.match(/\d+\.?\d*|\.\d+|[+\-*/%]/g) || [];
+  let p = 0;
+  const peek = () => toks[p];
+  function factor() {
+    const t = toks[p++];
+    if (t === '-') { const f = factor(); return {v: -f.v, pct: f.pct}; }
+    if (t === '+') return factor();
+    const n = parseFloat(t);
+    if (isNaN(n)) throw 0;
+    if (peek() === '%') { p++; return {v: n / 100, pct: true}; }
+    return {v: n, pct: false};
+  }
+  function term() {
+    const f = factor(); let v = f.v, single = true;
+    while (peek() === '*' || peek() === '/') {
+      const o = toks[p++]; const g = factor(); single = false;
+      if (o === '*') v *= g.v; else { if (g.v === 0) throw 'div0'; v /= g.v; }
+    }
+    return {v, pct: single && f.pct};
+  }
+  function expr0() {
+    let v = term().v;
+    while (peek() === '+' || peek() === '-') {
+      const o = toks[p++]; const t = term();
+      const d = t.pct ? v * t.v : t.v;   // 100 + 18% = 118
+      v = o === '+' ? v + d : v - d;
+    }
+    return v;
+  }
+  try { const v = expr0(); if (p < toks.length || !isFinite(v)) return NaN; return clean8(v); }
+  catch (e) { return e === 'div0' ? Infinity : NaN; }
+}
+
+function words(v) {
+  const a = Math.abs(v), sg = v < 0 ? '−' : '';
+  if (a >= 1e7) return sg + INR2.format(a / 1e7) + ' crore';
+  if (a >= 1e5) return sg + INR2.format(a / 1e5) + ' lakh';
+  if (a >= 1e3) return sg + INR2.format(a / 1e3) + ' thousand';
+  return '';
+}
+
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function emiPlan(o) {
+  const N = Math.round(o.unit === 'y' ? o.tenure * 12 : o.tenure);
+  const M = Math.max(0, Math.floor(o.mor || 0));
+  const n = o.incl ? N - M : N;
+  if (!(o.P > 0)) return {error: 'Enter a loan amount.'};
+  if (!(o.rate >= 0) || o.rate > 60) return {error: 'Enter an interest rate between 0 and 60%.'};
+  if (!(N >= 1)) return {error: 'Enter a tenure of at least 1 month.'};
+  if (n < 1) return {error: 'The moratorium must be shorter than the tenure.'};
+  if (N + (o.incl ? 0 : M) > 600) return {error: 'Tenure plus moratorium can be at most 50 years.'};
+  const i = o.rate / 1200;
+  let [sy, sm] = (o.start || '').split('-').map(Number);
+  if (!sy) { const d = new Date(); sy = d.getFullYear(); sm = d.getMonth() + 1; }
+  const at = k => { const t = (sm - 1) + k; return {y: sy + Math.floor(t / 12), m: t % 12}; };
+  const rows = []; let bal = o.P, morInt = 0;
+  for (let k = 0; k < M; k++) {
+    let int = 0, pay = 0;
+    if (o.mode === 'pay') { int = bal * i; pay = int; }
+    else if (o.mode === 'cap') { int = bal * i; bal += int; }
+    else if (o.mode === 'simple') { int = o.P * i; bal += int; }
+    morInt += int;
+    rows.push({...at(k), pay, prin: 0, int, bal, mor: true});
+  }
+  const P2 = bal;
+  const emi = i === 0 ? P2 / n : P2 * i * (1 + i) ** n / ((1 + i) ** n - 1);
+  for (let k = 0; k < n; k++) {
+    const int = bal * i;
+    let prin = emi - int;
+    if (k === n - 1) prin = bal;
+    bal = Math.max(0, bal - prin);
+    rows.push({...at(M + k), pay: prin + int, prin, int, bal, mor: false});
+  }
+  const totInt = rows.reduce((s, r) => s + r.int, 0);
+  const totPay = rows.reduce((s, r) => s + r.pay, 0);
+  const fee = o.P * (o.fee || 0) / 100 * 1.18;
+  let eff = null;
+  if (fee > 0 && fee < o.P) {
+    const pv = r => rows.reduce((s, x, k) => s + x.pay / (1 + r) ** (k + 1), 0);
+    let lo = 0, hi = 0.2;
+    for (let t = 0; t < 200; t++) { const mid = (lo + hi) / 2; if (pv(mid) > o.P - fee) lo = mid; else hi = mid; }
+    eff = (lo + hi) / 2 * 1200;
+  }
+  const label = r => MON[r.m] + ' ' + r.y;
+  return {N, M, n, emi, P2, morInt, morPay: o.mode === 'pay' ? o.P * i : 0, totInt, totPay, fee, eff, rows,
+    first: label(rows[M]), last: label(rows[rows.length - 1]), label};
+}
+/*ENDCORE*/
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+/* ---------- calculator ---------- */
+let expr = '', fresh = false, shown = '';
+let hist = store.get('pc-hist', []);
+const isOp = c => '+-*/'.includes(c);
+const lastNum = () => (expr.match(/(\d*\.?\d*)%?$/) || [''])[0];
+const pretty = e => e.replace(/\d+(\.\d*)?|\.\d+/g, m => {
+  const [a, b] = m.split('.');
+  return (a ? INR0.format(Number(a)) : '0') + (b !== undefined ? '.' + b : '');
+}).replace(/\*/g, ' × ').replace(/\//g, ' ÷ ').replace(/\+/g, ' + ').replace(/-/g, ' − ').replace(/^ − /, '−');
+const numStr = v => { const s = String(clean8(v)); return s.includes('e') ? v.toFixed(8).replace(/\.?0+$/, '') : s; };
+
+let unitBase = null, lastUnit = false;
+function press(k) {
+  const wasUnit = lastUnit; lastUnit = k === 'L' || k === 'Cr';
+  if (!wasUnit) unitBase = null;
+  if (/^\d+$/.test(k)) {
+    if (fresh) { expr = ''; fresh = false; }
+    const cur = lastNum();
+    if (cur.endsWith('%')) expr += '*';
+    const digits = cur.replace(/\D/g, '');
+    if (digits.length >= 15) return;
+    if (cur === '0') expr = expr.slice(0, -1);
+    if (k === '00' && (cur === '' || cur === '0')) k = '0';
+    expr += k;
+  } else if (k === '.') {
+    if (fresh) { expr = ''; fresh = false; }
+    const cur = lastNum();
+    if (cur.endsWith('%')) expr += '*';
+    if (cur.includes('.')) return;
+    expr += (cur === '' || cur.endsWith('%')) ? '0.' : '.';
+  } else if (isOp(k)) {
+    fresh = false;
+    if (expr === '') { if (k === '-') expr = '-'; return; }
+    if (expr === '-') return;
+    if (isOp(expr.slice(-1))) expr = expr.slice(0, -1);
+    if (expr.endsWith('.')) expr = expr.slice(0, -1);
+    expr += k;
+  } else if (k === '%') {
+    fresh = false;
+    if (/\d$/.test(expr)) expr += '%';
+  } else if (k === 'L' || k === 'Cr') {
+    const m = k === 'L' ? 1e5 : 1e7, tok = lastNum();
+    if (tok.endsWith('%')) { lastUnit = false; return; }
+    const head = expr.slice(0, expr.length - tok.length), t = parseFloat(tok);
+    if (unitBase === null) unitBase = isNaN(t) ? 1 : t;
+    expr = head + numStr(unitBase * m);
+  } else if (k === 'E') {
+    const v = current();
+    if (v === null || v <= 0) { toast('Type an amount first'); return; }
+    setAmt(v); amtBase = null; update();
+    if (!wide.matches) go('emi');
+    const bx = $('amtbox'); bx.scrollIntoView({block: 'center', behavior: 'smooth'}); bx.classList.add('flash'); setTimeout(() => bx.classList.remove('flash'), 900);
+    toast('Loan amount set to ₹' + INR0.format(Math.round(v)));
+    return;
+  } else if (k === 'B') {
+    fresh = false; expr = expr.slice(0, -1); shown = '';
+  } else if (k === 'C') {
+    expr = ''; fresh = false; shown = '';
+  } else if (k === '=') {
+    const v = evaluate(expr);
+    if (v === null || isNaN(v) || !isFinite(v) || !/[+\-*/%]/.test(expr.replace(/^-/, ''))) { renderCalc(); return; }
+    hist.unshift({q: expr, a: numStr(v)}); hist = hist.slice(0, 40); store.set('pc-hist', hist);
+    shown = pretty(expr) + ' =';
+    expr = numStr(v); fresh = true;
+    renderHist();
+  }
+  if (k !== '=') shown = '';
+  renderCalc();
+}
+
+function insert(v) {
+  const s = numStr(Number(v));
+  if (fresh || expr === '' || expr === '0') { expr = s; fresh = true; }
+  else if (isOp(expr.slice(-1))) { expr += s.startsWith('-') && expr.endsWith('-') ? s.slice(1) : s; fresh = false; }
+  else { expr = expr.slice(0, expr.length - lastNum().length) + s; if (isOp(expr[0]) && expr.length === s.length) fresh = true; }
+  shown = '';
+  renderCalc();
+}
+
+function current() { const v = evaluate(expr); return v === null || isNaN(v) || !isFinite(v) ? null : v; }
+
+function renderCalc() {
+  const hasOp = /[+\-*/%]/.test(expr.replace(/^-/, ''));
+  const v = evaluate(expr);
+  let big, ex;
+  if (fresh) { big = pretty(expr); ex = shown; }
+  else if (hasOp) { ex = pretty(expr); big = v === Infinity ? 'Can’t divide by 0' : (v === null || isNaN(v) ? '' : INR8.format(v)); }
+  else { ex = ''; big = expr ? pretty(expr) : '0'; }
+  $('ex').textContent = ex;
+  const b = $('big');
+  b.textContent = big || '0';
+  const L = (big || '0').length;
+  b.style.fontSize = (L > 18 ? 30 : L > 14 ? 38 : L > 10 ? 46 : 56) + 'px';
+  b.scrollLeft = b.scrollWidth; $('ex').scrollLeft = $('ex').scrollWidth;
+  const cv = current();
+  $('words').textContent = cv !== null ? words(cv) : '';
+  $('minival').textContent = cv !== null ? INR8.format(cv) : '0';
+}
+
+function renderHist() {
+  $('hist').innerHTML = hist.length ? hist.map(h =>
+    `<li><span class="q">${esc(pretty(h.q))} =</span><button class="n" data-v="${esc(h.a)}">${esc(INR8.format(Number(h.a)))}</button></li>`).join('')
+    : '<li class="empty">Calculations you finish with = appear here. Tap a result to reuse it.</li>';
+}
+
+$('keys').addEventListener('click', e => { const b = e.target.closest('button'); if (b) press(b.dataset.k); });
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,select,textarea') || e.metaKey || e.ctrlKey) return;
+  if (!$('ov').hidden) {
+    if (e.key === 'Escape') closeOv();
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); pick(sel + (e.key === 'ArrowRight' ? 1 : -1)); }
+    return;
+  }
+  const map = {Enter: '=', '=': '=', Backspace: 'B', Escape: 'C', Delete: 'C', x: '*', X: '*', l: 'L', L: 'L'};
+  const k = map[e.key] || e.key;
+  if (/^[0-9]$/.test(k) || '.+-*/%=BCL'.includes(k) && k.length === 1) { e.preventDefault(); press(k); }
+});
+$('copy').addEventListener('click', async () => {
+  const v = current(); if (v === null) return;
+  try { await navigator.clipboard.writeText(numStr(v)); toast('Copied ' + INR8.format(v)); } catch (e) { toast('Copy not allowed here'); }
+});
+$('clearh').addEventListener('click', () => { hist = []; store.set('pc-hist', hist); renderHist(); });
+
+/* ---------- view + toast ---------- */
+let tt;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1600); }
+function go(v) {
+  document.body.dataset.view = v;
+  $('t-calc').setAttribute('aria-selected', v === 'calc'); $('t-emi').setAttribute('aria-selected', v === 'emi');
+  document.querySelector('.top h1').textContent = v === 'calc' ? 'Calculator' : 'EMI';
+  window.scrollTo({top: 0});
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
+$('mini').addEventListener('click', () => go('calc'));
+
+const wide = matchMedia('(min-width:900px)');
+document.addEventListener('click', e => {
+  const n = e.target.closest('.n'); if (!n) return;
+  e.preventDefault(); e.stopPropagation();
+  insert(n.dataset.v);
+  if (!$('ov').hidden) closeOv();
+  n.classList.add('hit'); setTimeout(() => n.classList.remove('hit'), 450);
+  const l = $('lcd'); l.classList.add('flash'); setTimeout(() => l.classList.remove('flash'), 500);
+  if (!wide.matches && document.body.dataset.view !== 'calc') go('calc');
+  toast(INR8.format(Number(n.dataset.v)) + ' sent to calculator');
+}, true);
+
+/* ---------- EMI ---------- */
+const ids = ['amt', 'rate', 'ten', 'mor', 'mode', 'fee', 'start'];
+let unit = 'y', amtBase = null;
+const UNITS = {k: 1e3, l: 1e5, lac: 1e5, lacs: 1e5, lakh: 1e5, lakhs: 1e5, cr: 1e7, crore: 1e7, crores: 1e7};
+function parseAmt(str) {
+  const m = String(str).trim().toLowerCase().match(/^([\d,]*\.?\d*)\s*([a-z]*)$/);
+  if (!m) return parseFloat(String(str).replace(/[^\d.]/g, '')) || 0;
+  return (parseFloat(m[1].replace(/,/g, '')) || 0) * (UNITS[m[2]] || 1);
+}
+const getP = () => parseAmt($('amt').value);
+function setAmt(P) { $('amt').value = P > 0 ? INR2.format(clean8(P)) : ''; }
+$('amt').addEventListener('input', () => { amtBase = /[a-z]/i.test($('amt').value) ? null : getP() || null; });
+document.querySelectorAll('[data-mul]').forEach(b => b.addEventListener('click', () => {
+  const m = Number(b.dataset.mul);
+  let base = amtBase;
+  if (base === null) { const v = getP(); if (v > 0 && v < 1000) base = v; }
+  if (!(base > 0)) { toast('Type a short number first, e.g. 50'); $('amt').focus(); $('amt').select(); return; }
+  amtBase = base; setAmt(base * m); update();
+}));
+$('amtclr').addEventListener('click', () => { amtBase = null; setAmt(0); update(); $('amt').focus(); });
+const num = id => parseFloat(String($(id).value).replace(/[^\d.]/g, '')) || 0;
+const calcIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2" width="12" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="6.5" y="4.5" width="7" height="3" fill="currentColor"/><circle cx="7.5" cy="11" r="1" fill="currentColor"/><circle cx="12.5" cy="11" r="1" fill="currentColor"/><circle cx="7.5" cy="14.5" r="1" fill="currentColor"/><circle cx="12.5" cy="14.5" r="1" fill="currentColor"/></svg>';
+document.querySelectorAll('.pull').forEach(b => {
+  b.innerHTML = calcIcon;
+  b.addEventListener('click', () => {
+    const v = current(); if (v === null || v < 0) { toast('Calculator has no value yet'); return; }
+    const id = b.dataset.pull;
+    if (id === 'amt') { setAmt(v); amtBase = null; } else $(id).value = String(clean8(id === 'mor' && morUnit === 'm' ? Math.round(v) : v));
+    update(); toast('Used ' + INR8.format(v));
+  });
+});
+let morUnit = 'm';
+const swap = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2v11M2 10l3 3 3-3M11 14V3M8 6l3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const uword = (u, id) => (u === 'y' ? 'year' : 'month') + (num(id) === 1 ? '' : 's');
+function setUnit(u) { unit = u; $('tenu').innerHTML = uword(u, 'ten') + swap; }
+function setMorUnit(u) { morUnit = u; $('moru').innerHTML = uword(u, 'mor') + swap; }
+function flip(id, cur) {
+  const t = num(id), nu = cur === 'y' ? 'm' : 'y';
+  if (t) $(id).value = String(nu === 'm' ? Math.round(t * 12) : Math.round(t / 12 * 100) / 100);
+  return nu;
+}
+$('tenu').addEventListener('click', () => { setUnit(flip('ten', unit)); update(); });
+$('moru').addEventListener('click', () => { setMorUnit(flip('mor', morUnit)); update(); });
+$('amt').addEventListener('blur', () => { const v = getP(); if (v) setAmt(v); });
+ids.forEach(id => $(id).addEventListener('input', update));
+$('incl').addEventListener('change', update);
+
+const N = (v, txt, dec) => `<button class="n" data-v="${esc(dec ? clean8(v) : Math.round(v))}">${esc(txt)}</button>`;
+const R = v => '₹' + INR0.format(Math.round(v));
+const rN = v => N(v, R(v));
+const sN = v => N(v, INR0.format(Math.round(v)));
+
+function update() {
+  setUnit(unit); setMorUnit(morUnit);
+  const o = {P: getP(), rate: num('rate'), tenure: num('ten'), unit, mor: morUnit === 'y' ? Math.round(num('mor') * 12) : Math.round(num('mor')), mode: $('mode').value, incl: $('incl').checked, fee: num('fee'), start: $('start').value};
+  store.set('pc-emi', {...Object.fromEntries(ids.map(i => [i, $(i).value])), unit, mu: morUnit, incl: o.incl});
+  $('amtw').textContent = o.P ? '= ₹' + INR0.format(Math.round(o.P)) + (words(o.P) ? ' · ' + words(o.P) : '') : '';
+  const p = emiPlan(o);
+  if (p.error) { $('res').innerHTML = `<div class="lab">Monthly EMI</div><p class="err">${esc(p.error)}</p>`; years = []; drawThumb(); $('stats').innerHTML = ''; $('mnote').textContent = ''; return; }
+  const modeTxt = {pay: 'paid monthly', cap: 'added to loan', simple: 'added to loan', free: 'not charged'}[o.mode];
+  const prinShare = o.P / (o.P + p.totInt) * 100;
+  const st = [];
+  st.push(['Loan amount', rN(o.P)]);
+  if (p.M) {
+    if (o.mode === 'pay') st.push(['Monthly interest during moratorium', rN(p.morPay)]);
+    if (o.mode !== 'free') st.push([`Moratorium interest (${modeTxt})`, rN(p.morInt)]);
+    if (o.mode === 'cap' || o.mode === 'simple') st.push(['Balance when EMIs start', rN(p.P2)]);
+  }
+  st.push(['Total interest', rN(p.totInt)]);
+  st.push(['Total amount payable', rN(p.totPay)]);
+  if (p.fee > 0) {
+    st.push(['Processing fee incl. 18% GST', rN(p.fee)]);
+    st.push(['Net amount received', rN(o.P - p.fee)]);
+    if (p.eff !== null) st.push(['Effective rate incl. fee', N(p.eff, INR2.format(p.eff) + '%', true) + '<span class="sub"> p.a.</span>']);
+  }
+  st.push(['Total cost incl. fee', rN(p.totPay + p.fee - o.P)]);
+  $('res').innerHTML = `
+    <div class="lab">Monthly EMI</div>
+    <div class="emi">${rN(p.emi)}</div>
+    <div class="sub">${p.n} EMIs · ${esc(p.first)} to ${esc(p.last)}${p.M ? ` · after ${p.M}-month moratorium` : ''}</div>
+    <div class="chips">
+      <span>Loan ${rN(o.P)}</span><span>ROI ${N(o.rate, INR2.format(o.rate) + '%', true)}</span>
+      <span>Tenure ${N(p.N, p.N + ' mo')}</span>${p.M ? `<span>Moratorium ${N(p.M, p.M + ' mo')}</span>` : ''}<span>EMIs ${N(p.n, String(p.n))}</span>
+    </div>
+    <div class="split" aria-hidden="true"><i style="width:${prinShare.toFixed(2)}%"></i><b style="width:${(100 - prinShare).toFixed(2)}%"></b></div>
+    <div class="legend"><span>Principal ${INR0.format(prinShare)}%</span><span>Interest ${INR0.format(100 - prinShare)}%</span></div>
+`;
+  $('stats').innerHTML = st.map(([a, b]) => `<div class="stat"><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('mnote').textContent = o.mode === 'cap' || o.mode === 'simple' ? 'Banks differ on how moratorium interest is added; check your sanction letter.' : '';
+  years = loanYears(p);
+  if (sel >= years.length || sel < 0) sel = firstPaid();
+  drawThumb();
+  $('tsub').textContent = `${years.length} loan year${years.length === 1 ? '' : 's'} · tap to open`;
+  if (!$('ov').hidden) { drawChart(); renderDt(); }
+}
+
+/* ---------- repayment chart ---------- */
+let years = [], sel = 0, rotPref = null;
+function loanYears(p) {
+  const ys = [];
+  p.rows.forEach((r, k) => {
+    const i = Math.floor(k / 12);
+    const y = ys[i] || (ys[i] = {n: i + 1, rows: [], prin: 0, int: 0, pay: 0, morM: 0, added: 0, bal: 0});
+    y.rows.push(r); y.prin += r.prin; y.pay += r.pay; y.int += r.pay - r.prin; y.bal = r.bal;
+    if (r.mor) { y.morM++; if (r.pay === 0) y.added += r.int; }
+  });
+  ys.forEach(y => { y.from = p.label(y.rows[0]); y.to = p.label(y.rows[y.rows.length - 1]); y.open = y.rows[0].bal + y.rows[0].prin - (y.rows[0].mor && y.rows[0].pay === 0 ? y.rows[0].int : 0); });
+  return ys;
+}
+const firstPaid = () => Math.max(0, years.findIndex(y => y.prin > 0));
+const short = v => v >= 1e7 ? INR2.format(v / 1e7) + ' Cr' : v >= 1e5 ? INR2.format(v / 1e5) + ' L' : v >= 1e3 ? INR2.format(v / 1e3) + 'K' : INR0.format(v);
+function niceTop(v) {
+  if (!(v > 0)) return 1;
+  const e = 10 ** Math.floor(Math.log10(v));
+  for (const f of [1, 1.2, 1.6, 2, 2.4, 3, 4, 5, 6, 8, 10]) if (f * e >= v) return f * e;
+  return 10 * e;
+}
+
+function drawThumb() {
+  const t = $('tsvg');
+  if (!years.length) { t.innerHTML = ''; return; }
+  const top = Math.max(...years.map(y => y.pay)) || 1, band = 200 / years.length, bw = Math.max(1.5, band * 0.62);
+  t.innerHTML = years.map((y, i) => {
+    const x = band * i + (band - bw) / 2, hp = y.prin / top * 60, hi = y.int / top * 60;
+    return `<rect x="${x}" y="${64 - hp}" width="${bw}" height="${hp}" fill="var(--ink)"/><rect x="${x}" y="${64 - hp - hi}" width="${bw}" height="${hi}" fill="var(--yel)"/>`;
+  }).join('');
+}
+
+function drawChart() {
+  const s = $('chart'), W = s.clientWidth, H = s.clientHeight;
+  if (!W || !H || !years.length) return;
+  const mL = W < 520 ? 46 : 58, mR = 8, mT = 12, mB = 34;
+  const cw = W - mL - mR, ch = H - mT - mB;
+  const top = niceTop(Math.max(...years.map(y => y.pay)));
+  const Y = v => mT + ch - v / top * ch;
+  const band = cw / years.length, bw = Math.min(64, Math.max(4, band * 0.64));
+  const every = Math.max(1, Math.ceil(years.length / Math.max(1, Math.floor(cw / 40))));
+  let g = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = top / 4 * k, y = Y(v);
+    g += `<line x1="${mL}" x2="${W - mR}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="${k ? 1 : 1.5}"/><text x="${mL - 8}" y="${y + 4}" text-anchor="end">${k ? short(v) : '0'}</text>`;
+  }
+  const r = Math.min(5, bw / 4);
+  years.forEach((y, i) => {
+    const x = mL + band * i + (band - bw) / 2, yp = Y(y.prin), yt = Y(y.prin + y.int), base = Y(0);
+    const on = i === sel;
+    let bar = '';
+    if (y.int > 0) bar += `<path d="M${x},${yp} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + bw - r} Q${x + bw},${yt} ${x + bw},${yt + r} V${yp} Z" fill="var(--yel)"/>`;
+    if (y.prin > 0) bar += y.int > 0 ? `<rect x="${x}" y="${yp}" width="${bw}" height="${base - yp}" fill="var(--ink)"/>`
+      : `<path d="M${x},${base} V${yp + r} Q${x},${yp} ${x + r},${yp} H${x + bw - r} Q${x + bw},${yp} ${x + bw},${yp + r} V${base} Z" fill="var(--ink)"/>`;
+    if (y.pay === 0) bar += `<rect x="${x}" y="${base - 18}" width="${bw}" height="18" rx="3" fill="none" stroke="var(--mute)" stroke-dasharray="3 3"/>`;
+    const lab = (i % every === 0 || on) ? `<text x="${x + bw / 2}" y="${H - 12}" text-anchor="middle">${W < 520 ? y.n : 'Yr ' + y.n}</text>` : '';
+    g += `<g class="bar${on ? ' sel' : ''}" data-i="${i}" opacity="${on ? 1 : 0.5}"><rect x="${mL + band * i}" y="${mT}" width="${band}" height="${ch + mB}" fill="transparent"/>${bar}${lab}</g>`;
+  });
+  s.innerHTML = g;
+}
+
+function renderDt() {
+  const y = years[sel]; if (!y) { $('dt').innerHTML = ''; return; }
+  const pp = y.pay ? y.prin / y.pay * 100 : 0;
+  const rows = [['Principal', rN(y.prin) + `<i>${INR0.format(pp)}%</i>`], ['Interest', rN(y.int) + `<i>${INR0.format(y.pay ? 100 - pp : 0)}%</i>`], ['Year-end balance', rN(y.bal)]];
+  if (y.added > 0) rows.push(['Interest added to loan', rN(y.added)]);
+  $('dt').innerHTML = `
+    <div class="h"><strong>Year ${y.n}</strong><button type="button" data-step="-1" aria-label="Previous year">‹</button><button type="button" data-step="1" aria-label="Next year">›</button></div>
+    <div class="s">${esc(y.from)} to ${esc(y.to)}${y.morM ? ` · ${y.morM} moratorium month${y.morM === 1 ? '' : 's'}` : ''}</div>
+    <div class="pd">${rN(y.pay)}<small>paid this year</small></div>
+    <div class="split" aria-hidden="true"><i style="width:${pp.toFixed(2)}%"></i><b style="width:${(y.pay ? 100 - pp : 0).toFixed(2)}%"></b></div>
+    <dl class="stats2">${rows.map(([a, b]) => `<div class="stat"><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
+}
+function pick(i) { if (!years.length) return; sel = Math.max(0, Math.min(years.length - 1, i)); drawChart(); renderDt(); }
+
+function layoutStage() {
+  const W = innerWidth, H = innerHeight, st = $('stage');
+  const rot = rotPref === null ? (H > W && W < 700) : rotPref;
+  const sw = rot ? H : W, sh = rot ? W : H;
+  st.style.width = sw + 'px'; st.style.height = sh + 'px';
+  st.style.transformOrigin = '0 0';
+  st.style.transform = rot ? `translate(${W}px,0) rotate(90deg)` : 'none';
+  st.classList.toggle('rot', rot);
+  st.classList.toggle('narrow', sw < 620);
+  drawChart();
+}
+function openOv() {
+  $('ov').hidden = false; document.body.style.overflow = 'hidden';
+  layoutStage(); renderDt();
+}
+function closeOv() { $('ov').hidden = true; document.body.style.overflow = ''; $('thumb').focus({preventScroll: true}); }
+$('thumb').addEventListener('click', openOv);
+$('ovx').addEventListener('click', closeOv);
+$('rot').addEventListener('click', () => { rotPref = !$('stage').classList.contains('rot'); layoutStage(); });
+addEventListener('resize', () => { if (!$('ov').hidden) layoutStage(); });
+$('chart').addEventListener('click', e => { const g = e.target.closest('.bar'); if (g) pick(Number(g.dataset.i)); });
+$('dt').addEventListener('click', e => { const b = e.target.closest('[data-step]'); if (b) pick(sel + Number(b.dataset.step)); });
+const chartRO = new ResizeObserver(() => { if (!$('ov').hidden) drawChart(); });
+chartRO.observe($('chart'));
+
+/* ---------- boot ---------- */
+const saved = store.get('pc-emi', null);
+if (saved) { ids.forEach(i => { if (saved[i] != null && saved[i] !== '') $(i).value = saved[i]; }); $('incl').checked = !!saved.incl; setUnit(saved.unit || 'y'); setMorUnit(saved.mu || 'm'); if (saved.amtu > 1) setAmt(parseAmt(saved.amt) * saved.amtu); else setAmt(getP()); }
+if (!saved) { setUnit('y'); setMorUnit('m'); }
+if (!$('start').value) { const d = new Date(); d.setMonth(d.getMonth() + 1); $('start').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+if (wide.matches) document.querySelector('.top h1').textContent = 'Calculator and EMI';
+wide.addEventListener?.('change', () => { document.querySelector('.top h1').textContent = wide.matches ? 'Calculator and EMI' : (document.body.dataset.view === 'calc' ? 'Calculator' : 'EMI'); });
+renderCalc(); renderHist(); update();
+}
+</script>
+<script>if ('serviceWorker' in navigator) { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }</script>
+</body>
+</html>
