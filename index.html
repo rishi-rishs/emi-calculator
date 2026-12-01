@@ -82,7 +82,12 @@ h2{font-size:15px;font-weight:600;color:var(--mute);margin:0 0 8px}
 .res{background:var(--panel);border-radius:20px;padding:18px}
 .res .lab{font-size:15px;color:var(--mute);font-weight:500}
 .res .emi{font-size:clamp(40px,9vw,60px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:2px 0 4px}
-.res .emi .n{text-align:left}
+.res .emi .n,.res .emi2 .n{text-align:left}
+.heroes{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end}
+.morh{padding-left:24px;border-left:1.5px solid var(--line)}
+.res .emi2{font-size:clamp(30px,6vw,40px);font-weight:800;letter-spacing:-.03em;line-height:1.05;margin:2px 0 4px}
+@media(max-width:560px){.morh{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px;width:100%}}
+.box input::placeholder{color:var(--mute);opacity:.6}
 .res .sub{color:var(--mute);font-size:15px}
 .chips{display:flex;flex-wrap:wrap;gap:6px 14px;margin:12px 0 4px;font-size:14px;color:var(--mute)}
 .chips span{white-space:nowrap}
@@ -576,6 +581,19 @@ function flip(id, cur) {
 $('tenu').addEventListener('click', () => { setUnit(flip('ten', unit)); update(); });
 $('moru').addEventListener('click', () => { setMorUnit(flip('mor', morUnit)); update(); });
 $('amt').addEventListener('blur', () => { const v = getP(); if (v) setAmt(v); });
+['amt', 'rate', 'ten', 'mor', 'fee'].forEach(id => {
+  const el = $(id);
+  el.addEventListener('focus', () => {
+    if (el.value === '') return;
+    el.dataset.prev = el.value; el.placeholder = el.value; el.value = '';
+    if (id === 'amt') amtBase = null;
+  });
+  el.addEventListener('blur', () => {
+    const prev = el.dataset.prev;
+    el.placeholder = ''; delete el.dataset.prev;
+    if (el.value.trim() === '' && prev) { el.value = prev; update(); }
+  });
+});
 ids.forEach(id => $(id).addEventListener('input', update));
 $('incl').addEventListener('change', update);
 
@@ -596,7 +614,6 @@ function update() {
   const st = [];
   st.push(['Loan amount', rN(o.P)]);
   if (p.M) {
-    if (o.mode === 'pay') st.push(['Monthly interest during moratorium', rN(p.morPay)]);
     if (o.mode !== 'free') st.push([`Moratorium interest (${modeTxt})`, rN(p.morInt)]);
     if (o.mode === 'cap' || o.mode === 'simple') st.push(['Balance when EMIs start', rN(p.P2)]);
   }
@@ -609,9 +626,13 @@ function update() {
   }
   st.push(['Total cost incl. fee', rN(p.totPay + p.fee - o.P)]);
   $('res').innerHTML = `
-    <div class="lab">Monthly EMI</div>
-    <div class="emi">${rN(p.emi)}</div>
-    <div class="sub">${p.n} EMIs · ${esc(p.first)} to ${esc(p.last)}${p.M ? ` · after ${p.M}-month moratorium` : ''}</div>
+    <div class="heroes">
+      <div><div class="lab">Monthly EMI</div><div class="emi">${rN(p.emi)}</div><div class="sub">${p.n} EMIs · ${esc(p.first)} to ${esc(p.last)}</div></div>
+      ${p.M ? `<div class="morh"><div class="lab">During moratorium</div><div class="emi2">${rN(o.mode === 'pay' ? p.morPay : 0)}</div><div class="sub">${
+        o.mode === 'pay' ? `per month · ${p.M} month${p.M === 1 ? '' : 's'} · ${esc(p.label(p.rows[0]))} to ${esc(p.label(p.rows[p.M - 1]))}`
+        : o.mode === 'free' ? `nothing to pay for ${p.M} month${p.M === 1 ? '' : 's'} · interest-free`
+        : `nothing to pay for ${p.M} month${p.M === 1 ? '' : 's'} · ${rN(p.morInt)} interest added to loan`}</div></div>` : ''}
+    </div>
     <div class="chips">
       <span>Loan ${rN(o.P)}</span><span>ROI ${N(o.rate, INR2.format(o.rate) + '%', true)}</span>
       <span>Tenure ${N(p.N, p.N + ' mo')}</span>${p.M ? `<span>Moratorium ${N(p.M, p.M + ' mo')}</span>` : ''}<span>EMIs ${N(p.n, String(p.n))}</span>
